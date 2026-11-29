@@ -275,7 +275,7 @@ fun Badge(text: String, kind: Copy.BadgeKind) {
 @Composable
 fun BrutalSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
     val bg by animateColorAsState(if (on) Palette.Green else Palette.CardDone, tween(160), label = "swBg")
-    val x by animateDpAsState(if (on) 24.dp else 0.dp, Motion.bouncy(), label = "swX")
+    val x by animateDpAsState(if (on) 12.dp else (-12).dp, Motion.bouncy(), label = "swX")
     Box(
         Modifier
             .width(56.dp)
@@ -283,8 +283,8 @@ fun BrutalSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
             .background(bg, RoundedCornerShape(50))
             .border(2.5.dp, Palette.Ink, RoundedCornerShape(50))
             .clickable(remember { MutableInteractionSource() }, null) { onChange(!on) }
-            .hand()
-            .padding(3.dp),
+            .hand(),
+        contentAlignment = Alignment.Center,
     ) {
         Box(
             Modifier

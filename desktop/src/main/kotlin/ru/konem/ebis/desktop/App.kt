@@ -527,8 +527,7 @@ private fun Watermark(modifier: Modifier, compact: Boolean) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun QuickAdd(state: AppState, today: LocalDate, focus: FocusRequester, compact: Boolean) {
-    var input by remember { mutableStateOf(TextFieldValue()) }
-    val text = input.text
+    val text = state.quickAddInput.text
     var focused by remember { mutableStateOf(false) }
     val tags = state.tags
     val parsed = remember(text, today, tags) { QuickParse.parse(text, today, tags) }
@@ -545,7 +544,7 @@ private fun QuickAdd(state: AppState, today: LocalDate, focus: FocusRequester, c
         state.add(parsed.title, parsed.date ?: today, parsed.time, parsed.repeat ?: Repeat.None, parsed.hot, tagIds = inheritedTags + parsed.tagIds)
         val d = parsed.date ?: today
         if (state.tab == Tab.Today && d.isAfter(today)) state.show("Накинул на «${Copy.dayLabel(d, today).lowercase()}» — смотри во «Вся херня»")
-        input = TextFieldValue()
+        state.quickAddInput = TextFieldValue()
     }
 
     Column(Modifier.fillMaxWidth().entrance(380).padding(start = if (compact) 14.dp else 24.dp, end = if (compact) 14.dp else 28.dp, top = 20.dp, bottom = 8.dp)) {
@@ -562,7 +561,7 @@ private fun QuickAdd(state: AppState, today: LocalDate, focus: FocusRequester, c
             TooltipArea("Полная форма") {
                 Box(
                     Modifier.size(36.dp).brutal(Palette.Red, radius = 10.dp, shadow = 0.dp, border = 2.dp)
-                        .clickable { state.newTask() }.hand(),
+                        .clickable { state.newTask(state.quickAddInput.text) }.hand(),
                     contentAlignment = Alignment.Center,
                 ) {
                     Canvas(Modifier.size(15.dp)) { plus(Color.White, 3.dp.toPx()) }
@@ -573,8 +572,8 @@ private fun QuickAdd(state: AppState, today: LocalDate, focus: FocusRequester, c
                     Text("Накинуть херню… «завтра в 15:00», «в пт», «срочно»", color = Palette.Faint, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 BasicTextField(
-                    input,
-                    onValueChange = { input = it },
+                    state.quickAddInput,
+                    onValueChange = { state.quickAddInput = it },
                     singleLine = true,
                     textStyle = TextStyle(fontFamily = Body, fontSize = 17.sp, color = Palette.Ink),
                     cursorBrush = SolidColor(Palette.Ink),
@@ -586,7 +585,7 @@ private fun QuickAdd(state: AppState, today: LocalDate, focus: FocusRequester, c
                             if (it.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                             when (it.key) {
                                 Key.Enter, Key.NumPadEnter -> { submit(); true }
-                                Key.Escape -> { input = TextFieldValue(); false }
+                                Key.Escape -> { state.quickAddInput = TextFieldValue(); false }
                                 else -> false
                             }
                         },
@@ -597,7 +596,7 @@ private fun QuickAdd(state: AppState, today: LocalDate, focus: FocusRequester, c
             }
         }
         QuickTagSuggestions(text, tags) {
-            input = TextFieldValue(it, TextRange(it.length))
+            state.quickAddInput = TextFieldValue(it, TextRange(it.length))
             focus.requestFocus()
         }
         AnimatedVisibility(parsed.found && text.isNotBlank()) {

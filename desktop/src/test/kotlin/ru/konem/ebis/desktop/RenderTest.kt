@@ -11,10 +11,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image as SkImage
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import ru.konem.ebis.data.Repeat
 import ru.konem.ebis.data.Tag
@@ -23,6 +25,7 @@ import ru.konem.ebis.data.Task
 import ru.konem.ebis.data.TaskData
 import ru.konem.ebis.data.TaskJson
 import ru.konem.ebis.ui.SleepyIconPlacement
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.ByteBuffer
@@ -30,6 +33,9 @@ import java.nio.ByteOrder
 import java.nio.file.Files
 import java.time.LocalDate
 import java.util.prefs.Preferences
+import javax.imageio.ImageIO
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** Рисует окно и иконки в файлы, не открывая окна: так можно глянуть на интерфейс и пересобрать иконки. */
 class RenderTest {
@@ -80,6 +86,25 @@ class RenderTest {
         Preferences.userRoot().node(node).removeNode()
         dir.deleteRecursively()
         println("preview: ${out.absolutePath}")
+    }
+
+    @Test
+    fun switchThumbStaysCentered() {
+        for (scale in listOf(1f, 1.05f, 1.5f)) {
+            val width = (56 * scale).roundToInt()
+            val height = (32 * scale).roundToInt()
+            for (on in listOf(false, true)) {
+                val encoded = render(width, height, scale, frames = 1) {
+                    EbisTheme(ThemeMode.Light, Look(scale = 1f)) { BrutalSwitch(on) {} }
+                }.encodeToData(EncodedImageFormat.PNG)!!
+                val image = ImageIO.read(ByteArrayInputStream(encoded.bytes))
+                val x = ((if (on) 40 else 16) * scale).roundToInt()
+                val thumbRows = (0 until height).filter { image.getRGB(x, it) == LightScheme.paper.toArgb() }
+                assertTrue("Бегунок не виден: масштаб $scale, включён $on", thumbRows.isNotEmpty())
+                val centerOffset = abs(thumbRows.first() + thumbRows.last() - (height - 1)) / 2f
+                assertTrue("Бегунок смещён на $centerOffset px: масштаб $scale, включён $on", centerOffset <= 1f)
+            }
+        }
     }
 
     @Test

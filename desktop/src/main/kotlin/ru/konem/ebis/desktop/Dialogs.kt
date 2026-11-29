@@ -40,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -49,8 +50,10 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ru.konem.ebis.data.Repeat
@@ -140,14 +143,22 @@ fun BoxScope.EditOverlay(state: AppState, today: LocalDate) {
     var last by remember { mutableStateOf<Task?>(null) }
     state.editing?.let { last = it }
     Overlay(state.editing != null, { state.editing = null }) {
-        last?.let { EditDialog(state, it, today) }
+        last?.let { task ->
+            key(task.id, if (task.id == DRAFT_ID) state.draftRevision else 0) {
+                EditDialog(state, task, today)
+            }
+        }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun EditDialog(state: AppState, task: Task, today: LocalDate) {
-    var title by remember(task.id) { mutableStateOf(task.title) }
+    val isNew = task.id == DRAFT_ID
+    var title by remember(task.id) {
+        val caret = if (isNew) task.title.length else 0
+        mutableStateOf(TextFieldValue(task.title, selection = TextRange(caret)))
+    }
     var desc by remember(task.id) { mutableStateOf(task.desc) }
     var due by remember(task.id) { mutableStateOf(task.due) }
     var dateText by remember(task.id) { mutableStateOf(task.due.format(dateFmt)) }
@@ -159,7 +170,6 @@ private fun EditDialog(state: AppState, task: Task, today: LocalDate) {
     var tagIds by remember(task.id) { mutableStateOf(if (task.id == DRAFT_ID) state.tagFilter else task.tagIds) }
     var checklist by remember(task.id) { mutableStateOf(task.checklist) }
     var problem by remember(task.id) { mutableStateOf<String?>(null) }
-    val isNew = task.id == DRAFT_ID
     val close = { state.editing = null }
     val focus = remember { FocusRequester() }
     LaunchedEffect(task.id) { runCatching { focus.requestFocus() } }
@@ -171,12 +181,15 @@ private fun EditDialog(state: AppState, task: Task, today: LocalDate) {
         val days = if (repeat == Repeat.SelectedDays) repeatDays else emptySet()
         if (repeat == Repeat.SelectedDays && days.isEmpty()) return
         if (isNew) {
-            if (title.isBlank()) { problem = "Без названия не накину"; return }
+            if (title.text.isBlank()) { problem = "Без названия не накину"; return }
             val tags = tagIds.filterTo(mutableSetOf()) { id -> state.tags.any { it.id == id } }
-            state.add(title, d, time, repeat, hot, desc, days, tags, checklist)
+            state.add(title.text, d, time, repeat, hot, desc, days, tags, checklist)
+            if (task.title.isNotEmpty() && task.title == state.quickAddInput.text) {
+                state.quickAddInput = TextFieldValue()
+            }
         } else {
             // Незнакомые id (тег удалили на другом устройстве) не трогаем — пусть живут, как жили.
-            state.edit(task.id, title, desc, d, time, repeat, hot, days, tagIds, checklist, task)
+            state.edit(task.id, title.text, desc, d, time, repeat, hot, days, tagIds, checklist, task)
         }
         close()
     }
@@ -209,7 +222,10 @@ private fun EditDialog(state: AppState, task: Task, today: LocalDate) {
             Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Field(title, { title = it; problem = null }, "Что надо сделать", singleLine = true, big = true, modifier = Modifier.focusRequester(focus))
+            TitleField(title, {
+                if (title.text != it.text) problem = null
+                title = it
+            }, modifier = Modifier.focusRequester(focus))
             Field(desc, { desc = it }, "Суть, детали, оправдания", singleLine = false)
 
             Label("Когда")
@@ -288,21 +304,49 @@ fun Label(text: String) {
 
 @Composable
 fun Field(value: String, onChange: (String) -> Unit, placeholder: String, singleLine: Boolean, big: Boolean = false, modifier: Modifier = Modifier, mono: Boolean = false) {
-    val size = if (big) 18.sp else 16.sp
-    Box(
-        Modifier.fillMaxWidth().brutal(Palette.Card, radius = 13.dp, shadow = 0.dp, border = 2.5.dp)
-            .padding(horizontal = 14.dp, vertical = if (singleLine) 11.dp else 12.dp),
-    ) {
-        if (value.isEmpty()) Text(placeholder, color = Palette.Faint, fontSize = size, fontFamily = if (mono) Mono else Body)
+    FieldBox(value, placeholder, singleLine, big, mono) { style ->
         BasicTextField(
             value, onChange,
             singleLine = singleLine,
             minLines = if (singleLine) 1 else 3,
             maxLines = if (singleLine) 1 else 6,
-            textStyle = TextStyle(fontFamily = if (mono) Mono else Body, fontSize = size, color = Palette.Ink, fontWeight = if (big || mono) FontWeight.Bold else FontWeight.Normal),
+            textStyle = style,
             cursorBrush = SolidColor(Palette.Ink),
             modifier = modifier.fillMaxWidth(),
         )
+    }
+}
+
+@Composable
+private fun TitleField(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, modifier: Modifier) {
+    FieldBox(value.text, "Что надо сделать", singleLine = true, big = true, mono = false) { style ->
+        BasicTextField(
+            value, onChange,
+            singleLine = true,
+            textStyle = style,
+            cursorBrush = SolidColor(Palette.Ink),
+            modifier = modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+private fun FieldBox(
+    value: String,
+    placeholder: String,
+    singleLine: Boolean,
+    big: Boolean,
+    mono: Boolean,
+    content: @Composable (TextStyle) -> Unit,
+) {
+    val size = if (big) 18.sp else 16.sp
+    val font = if (mono) Mono else Body
+    Box(
+        Modifier.fillMaxWidth().brutal(Palette.Card, radius = 13.dp, shadow = 0.dp, border = 2.5.dp)
+            .padding(horizontal = 14.dp, vertical = if (singleLine) 11.dp else 12.dp),
+    ) {
+        if (value.isEmpty()) Text(placeholder, color = Palette.Faint, fontSize = size, fontFamily = font)
+        content(TextStyle(fontFamily = font, fontSize = size, color = Palette.Ink, fontWeight = if (big || mono) FontWeight.Bold else FontWeight.Normal))
     }
 }
 

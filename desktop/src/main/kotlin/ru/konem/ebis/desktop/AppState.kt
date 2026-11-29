@@ -3,6 +3,7 @@ package ru.konem.ebis.desktop
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.input.TextFieldValue
 import ru.konem.ebis.data.ChecklistItem
 import ru.konem.ebis.data.OverdueAction
 import ru.konem.ebis.data.Repeat
@@ -40,7 +41,10 @@ class AppState(val store: DesktopStore) {
     var theme by mutableStateOf(store.theme)
         private set
     var toast by mutableStateOf<Toast?>(null)
+    internal var quickAddInput by mutableStateOf(TextFieldValue())
     var editing by mutableStateOf<Task?>(null)
+    internal var draftRevision by mutableStateOf(0)
+        private set
     var trashOpen by mutableStateOf(false)
     var overdueSelection by mutableStateOf<Set<Long>?>(null)
         private set
@@ -311,11 +315,13 @@ class AppState(val store: DesktopStore) {
         lookStore.save(l)
     }
 
-    /** Полная форма новой задачи: то же окно правки, но с пустым черновиком. */
-    fun newTask() {
+    /** Полная форма новой задачи: то же окно правки, но с черновиком. */
+    fun newTask(title: String = "") {
         trashOpen = false
         settingsOpen = false
-        if (editing?.id != DRAFT_ID) editing = Task(id = DRAFT_ID, title = "", desc = "", due = LocalDate.now())
+        if (editing?.id == DRAFT_ID) return
+        draftRevision++
+        editing = Task(id = DRAFT_ID, title = title, desc = "", due = LocalDate.now())
     }
 
     fun openSettings(pane: SettingsPane? = null) {

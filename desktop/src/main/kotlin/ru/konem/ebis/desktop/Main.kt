@@ -43,6 +43,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.awt.Frame
+import java.awt.KeyEventDispatcher
+import java.awt.KeyboardFocusManager
+import java.awt.event.KeyEvent as AwtKeyEvent
 import java.io.File
 import javax.swing.JColorChooser
 import javax.swing.JFileChooser
@@ -263,6 +266,13 @@ fun main(args: Array<String>) {
             // панель задач), поэтому «окно было активно только что» = человек смотрел в него и хочет спрятать.
             var activeAt by remember { mutableStateOf(0L) }
             DisposableEffect(window) {
+                val keyboard = KeyboardFocusManager.getCurrentKeyboardFocusManager()
+                val deletion = KeyEventDispatcher { event ->
+                    if (keyboard.focusedWindow !== window || state.capturing != null) return@KeyEventDispatcher false
+                    val normalized = withoutShiftForDeletion(event) ?: return@KeyEventDispatcher false
+                    keyboard.redispatchEvent(normalized.component, normalized)
+                    true
+                }
                 val l = object : WindowAdapter() {
                     override fun windowDeactivated(e: WindowEvent?) { activeAt = System.currentTimeMillis() }
                     override fun windowDeiconified(e: WindowEvent?) { frame.refresh() }
@@ -290,7 +300,9 @@ fun main(args: Array<String>) {
                 }
                 window.addWindowListener(l)
                 window.addComponentListener(c)
+                keyboard.addKeyEventDispatcher(deletion)
                 onDispose {
+                    keyboard.removeKeyEventDispatcher(deletion)
                     window.removeWindowListener(l)
                     window.removeComponentListener(c)
                 }
@@ -370,6 +382,14 @@ fun main(args: Array<String>) {
     exitProcess(0)
 }
 
+// Compose пропускает Backspace и Delete с Shift. Отдаём ему обычное нажатие, чтобы сработало штатное удаление.
+internal fun withoutShiftForDeletion(event: AwtKeyEvent): AwtKeyEvent? {
+    if (event.isConsumed || event.modifiersEx != AwtKeyEvent.SHIFT_DOWN_MASK) return null
+    if (event.keyCode != AwtKeyEvent.VK_BACK_SPACE && event.keyCode != AwtKeyEvent.VK_DELETE) return null
+
+    return AwtKeyEvent(event.component, event.id, event.`when`, 0, event.keyCode, event.keyChar, event.keyLocation)
+}
+
 /** Горячие клавиши окна. Сначала — режим «жми новое сочетание» из настроек. */
 internal fun onKey(e: KeyEvent, state: AppState, hide: () -> Unit): Boolean {
     if (e.type != KeyEventType.KeyDown) return false
@@ -399,7 +419,7 @@ internal fun onKey(e: KeyEvent, state: AppState, hide: () -> Unit): Boolean {
     }
     val c = Keymap.combo(e) ?: return false
     when (state.keys.find(c)) {
-        Action.Quick -> state.newTask()
+        Action.Quick -> state.newTask(state.quickAddInput.text)
         Action.Today -> state.selectTab(Tab.Today)
         Action.All -> state.selectTab(Tab.All)
         Action.Done -> state.selectTab(Tab.Done)

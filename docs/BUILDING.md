@@ -48,8 +48,9 @@ Syncthing (`ebis-tasks.sync-conflict-*.json`) сливает в задачи и 
 ```
 
 Установщик описан в `packaging/windows/ebis.iss`: ставит в `%LOCALAPPDATA%\Programs\EbisOnoKonem` без прав
-администратора, новая версия встаёт поверх, старая установка из `.msi` удаляется сама. Картинки мастера —
-`packaging/windows/make-wizard-images.py`.
+администратора, новая версия встаёт поверх, старая установка из `.msi` удаляется сама. После обновления
+`desktop/icons/icon.png` пересобери картинки мастера командой `python packaging/windows/make-wizard-images.py`
+(нужен Pillow) и закоммить обновлённые `packaging/windows/wizard-*.bmp` вместе с иконкой.
 
 **ПК, Linux:** нужен JDK 17+ (`sudo apt install openjdk-17-jdk`):
 
